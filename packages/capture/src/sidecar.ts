@@ -59,8 +59,11 @@ const BUTTONS: [bit: number, button: number][] = [
  * Turn polled samples into interaction events on the recording clock.
  *
  * - Times are ms since `startedAt`; samples after `endedAt` are dropped.
- * - A move is emitted only when the position changes. The position held when
+ * - A move is emitted when the position changes. The position held when
  *   recording starts is emitted once at time 0.
+ * - A still pointer emits nothing, so the last poll that saw it at a position
+ *   it then leaves (or, with `endedAt`, holds until the end) is emitted too:
+ *   without it, a rest has no end and reads as a single point in time.
  * - A button that goes down during the recording emits `down`, and `up` when
  *   it is released. A button already held at start emits nothing until it is
  *   pressed again, so every `up` has its `down`. When `endedAt` is given, any
@@ -71,6 +74,9 @@ export function samplesToEvents(samples: readonly PointerSample[], startedAt: nu
   const sorted = [...samples].sort((a, b) => a.t - b.t);
   const events: InteractionEvent[] = [];
   let last: { x: number; y: number } | null = null;
+  let lastMoveAt = 0;
+  // The latest poll that saw the pointer still at `last` since its move was emitted.
+  let stillAt: number | null = null;
   let buttons: number | null = null;
   const down = new Set<number>();
   let preStart: PointerSample | null = null;
@@ -91,8 +97,13 @@ export function samplesToEvents(samples: readonly PointerSample[], startedAt: nu
     }
     const time = Math.round(s.t - startedAt);
     if (!last || last.x !== s.x || last.y !== s.y) {
+      if (last && stillAt !== null) events.push({ kind: "move", time_ms: stillAt, x: last.x, y: last.y });
       events.push({ kind: "move", time_ms: time, x: s.x, y: s.y });
       last = { x: s.x, y: s.y };
+      lastMoveAt = time;
+      stillAt = null;
+    } else if (time > lastMoveAt) {
+      stillAt = time;
     }
     for (const [bit, button] of BUTTONS) {
       const was = (buttons & bit) !== 0;
@@ -107,6 +118,7 @@ export function samplesToEvents(samples: readonly PointerSample[], startedAt: nu
     }
     buttons = s.buttons;
   }
+  if (endedAt !== undefined && last && stillAt !== null) events.push({ kind: "move", time_ms: stillAt, x: last.x, y: last.y });
   if (endedAt !== undefined && down.size > 0 && last) {
     const endTime = Math.round(endedAt - startedAt);
     for (const [, button] of BUTTONS) {
