@@ -31,9 +31,11 @@ import { createServer } from "node:http";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const pkg = join(dirname(fileURLToPath(import.meta.url)), "..");
+// import() takes a URL: a bare Windows path such as C:\... reads as the scheme "c:".
+const load = (...parts) => import(pathToFileURL(join(pkg, ...parts)).href);
 const oss = join(pkg, "..", "..");
 const repo = join(oss, "..");
 const CRATE = ["desktop", "src-tauri", "crates", "clipy-local-moments"];
@@ -51,14 +53,10 @@ execFileSync(process.execPath, [join(oss, "scripts", "sync-from-monorepo.mjs")],
 const tsc = createRequire(join(pkg, "package.json")).resolve("typescript/bin/tsc");
 execFileSync(process.execPath, [tsc, "-p", join(pkg, "tsconfig.json")], { stdio: "inherit" });
 
-const { planMoments } = await import(join(pkg, "dist", "index.js"));
-const { buildCursorEvidenceFromTrack, captureRectAt, normalizeClick } = await import(
-  join(pkg, "dist", "generated", "keyMomentsCursorContext.js")
-);
-const { fuseMoments } = await import(join(pkg, "dist", "generated", "keyMomentsFusion.js"));
-const { LOCAL_SPOKEN_MOMENTS_MAX, LOCAL_GESTURE_MOMENTS_MAX, LOCAL_V2_MOMENTS_MAX } = await import(
-  join(pkg, "dist", "generated", "localMomentPlan.js")
-);
+const { planMoments } = await load("dist", "index.js");
+const { buildCursorEvidenceFromTrack, captureRectAt, normalizeClick } = await load("dist", "generated", "keyMomentsCursorContext.js");
+const { fuseMoments } = await load("dist", "generated", "keyMomentsFusion.js");
+const { LOCAL_SPOKEN_MOMENTS_MAX, LOCAL_GESTURE_MOMENTS_MAX, LOCAL_V2_MOMENTS_MAX } = await load("dist", "generated", "localMomentPlan.js");
 
 const SELECTION = "bounded sample; full stream retained locally";
 
